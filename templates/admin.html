@@ -1,0 +1,230 @@
+{% extends "base.html" %}
+{% block title %}Admin · {{ app_name }}{% endblock %}
+{% block content %}
+<section class="hero">
+  <div>
+    <div class="eyebrow">HOST CONTROL PANEL</div>
+    <h1>System, users &amp; audit trail</h1>
+    <p class="muted">Manage accounts, roles, active sessions, share links, and transfer logs.</p>
+  </div>
+  <div class="inline-actions">
+    <a class="btn" href="{{ url_for('admin.export_audit_csv') }}">Export Audit CSV</a>
+    <a class="btn btn-primary" href="{{ url_for('drive.home') }}">← Back to Drive</a>
+  </div>
+</section>
+
+<section class="stats-grid">
+  <div class="card pad stat-card">
+    <small class="muted">Stored Files</small>
+    <strong>{{ stats['file_count'] }} files · {{ stats['folder_count'] }} folders</strong>
+    <span class="muted">{{ stats['used_label'] }} used</span>
+  </div>
+  <div class="card pad stat-card">
+    <small class="muted">Host Disk Free</small>
+    <strong>{{ stats['free_label'] }}</strong>
+    <span class="muted">of {{ stats['total_disk_label'] }}</span>
+  </div>
+  <div class="card pad stat-card">
+    <small class="muted">Database &amp; Temp Queue</small>
+    <strong>DB {{ stats['db_label'] }} · Temp {{ stats['temp_label'] }}</strong>
+    <form action="{{ url_for('admin.cleanup_temp') }}" method="post" class="inline-form">
+      <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+      <button type="submit" class="act-btn">Clean {{ stats['temp_files'] }} temp file(s)</button>
+    </form>
+  </div>
+</section>
+
+<section class="grid-admin">
+  <form class="card pad stack" action="{{ url_for('admin.create_user') }}" method="post">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <h2>Add account</h2>
+    <label class="field">
+      <span>Username</span>
+      <input name="username" placeholder="e.g. alex" required>
+    </label>
+    <label class="field">
+      <span>Display name</span>
+      <input name="display" placeholder="e.g. Alex Rivera" required>
+    </label>
+    <label class="field">
+      <span>Password (min 8 chars)</span>
+      <input type="password" name="password" minlength="8" required>
+    </label>
+    <label class="field">
+      <span>Role</span>
+      <select name="role">
+        <option value="viewer">viewer (read &amp; download only)</option>
+        <option value="member" selected>member (upload, edit, share)</option>
+        <option value="admin">admin (full control)</option>
+      </select>
+    </label>
+    <button type="submit" class="btn btn-primary">Create account</button>
+  </form>
+
+  <div class="card pad">
+    <h2>Accounts ({{ users|length }})</h2>
+    <div class="accounts-list">
+      {% for u in users %}
+      <div class="userline">
+        <div>
+          <strong>{{ u['display'] }}</strong>
+          <div class="muted">@{{ u['username'] }} · <span class="badge role-{{ u['role'] }}">{{ u['role'] }}</span></div>
+        </div>
+        <span class="badge {{ 'good' if u['active'] else 'bad' }}">{{ 'Active' if u['active'] else 'Disabled' }}</span>
+        {% if u['id'] != me['id'] %}
+        <div class="user-controls">
+          <form action="{{ url_for('admin.change_role', user_id=u['id']) }}" method="post" class="inline-form">
+            <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+            <select name="role" onchange="this.form.submit()" aria-label="Change role for {{ u['username'] }}">
+              {% for r in valid_roles %}
+              <option value="{{ r }}" {{ 'selected' if u['role'] == r else '' }}>{{ r }}</option>
+              {% endfor %}
+            </select>
+          </form>
+          <form action="{{ url_for('admin.toggle_user', user_id=u['id']) }}" method="post" class="inline-form">
+            <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+            <button type="submit" class="act-btn">{{ 'Disable' if u['active'] else 'Enable' }}</button>
+          </form>
+          <form action="{{ url_for('admin.reset_password', user_id=u['id']) }}" method="post" class="inline-form">
+            <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+            <input type="password" name="new_password" minlength="8" placeholder="New pass" class="mini-input" required>
+            <button type="submit" class="act-btn">Reset PW</button>
+          </form>
+        </div>
+        {% endif %}
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+</section>
+
+<section class="card pad">
+  <h2>Active share links ({{ shares|length }})</h2>
+  <div class="scroll">
+    <table>
+      <thead>
+        <tr>
+          <th>Path</th>
+          <th>Creator</th>
+          <th>Downloads</th>
+          <th>Expires</th>
+          <th>PIN</th>
+          <th>Action</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for sh in shares %}
+        <tr>
+          <td>{{ sh['path'] }}</td>
+          <td>{{ sh['creator'] }}</td>
+          <td>{{ sh['downloads'] }}{% if sh['max_downloads'] %} / {{ sh['max_downloads'] }}{% endif %}</td>
+          <td>{{ sh['expires_at'][:16].replace('T', ' ') ~ ' UTC' if sh['expires_at'] else 'Never' }}</td>
+          <td>{{ 'Yes' if sh['pin_ph'] else 'No' }}</td>
+          <td>
+            <form action="{{ url_for('drive.share_revoke', token=sh['token']) }}" method="post" class="inline-form">
+              <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+              <button type="submit" class="act-btn danger">Revoke</button>
+            </form>
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="6" class="muted">No active share links.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="card pad">
+  <h2>Recent connections</h2>
+  <div class="scroll">
+    <table>
+      <thead>
+        <tr>
+          <th>User</th>
+          <th>IP &amp; Client</th>
+          <th>Login UTC</th>
+          <th>Last Seen</th>
+          <th>Duration</th>
+          <th>Host Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for s in sessions %}
+        <tr>
+          <td>{{ s['username'] }}</td>
+          <td>
+            <div>{{ s['ip'] }}</div>
+            <small class="ua muted">{{ s['agent'] }}</small>
+          </td>
+          <td>{{ s['login'][:19].replace('T', ' ') }}</td>
+          <td>{{ s['seen'][:19].replace('T', ' ') }}</td>
+          <td>{{ s['duration'] or 0 }}s</td>
+          <td>
+            <form action="{{ url_for('admin.set_session_nick', sid=s['id']) }}" method="post" class="inline-form">
+              <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+              <input name="nick" value="{{ s['nick'] }}" placeholder="Device nickname" class="mini-input">
+              <button type="submit" class="act-btn">Save</button>
+            </form>
+            {% if not s['logout'] and not s['revoked'] %}
+            <form action="{{ url_for('admin.revoke_session', sid=s['id']) }}" method="post" class="inline-form">
+              <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+              <button type="submit" class="act-btn danger">Revoke</button>
+            </form>
+            {% elif s['revoked'] %}
+            <span class="badge bad">Revoked</span>
+            {% else %}
+            <span class="badge">Signed out</span>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="card pad">
+  <div class="audit-head">
+    <h2>Audit log (latest 250)</h2>
+    <form method="get" action="{{ url_for('admin.dashboard') }}" class="inline-form">
+      <select name="action">
+        <option value="">All actions</option>
+        {% for act in distinct_actions %}
+        <option value="{{ act }}" {{ 'selected' if action_filter == act else '' }}>{{ act }}</option>
+        {% endfor %}
+      </select>
+      <input name="user" value="{{ user_filter }}" placeholder="Filter username">
+      <button type="submit" class="btn">Filter</button>
+    </form>
+  </div>
+  <div class="scroll">
+    <table>
+      <thead>
+        <tr>
+          <th>Time UTC</th>
+          <th>User</th>
+          <th>Action</th>
+          <th>Path</th>
+          <th>Size</th>
+          <th>IP</th>
+          <th>Detail</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for log in logs %}
+        <tr>
+          <td>{{ log['time'][:19].replace('T', ' ') }}</td>
+          <td>{{ log['actor'] or '—' }}</td>
+          <td><span class="badge">{{ log['action'] }}</span></td>
+          <td>{{ log['path'] }}</td>
+          <td>{{ human_size(log['size']) if log['size'] else '0 B' }}</td>
+          <td>{{ log['ip'] }}</td>
+          <td class="muted">{{ log['detail'] }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

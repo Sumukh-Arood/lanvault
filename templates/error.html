@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block title %}Error {{ code }} · {{ app_name }}{% endblock %}
+{% block content %}
+<section class="card pad center-card">
+  <div class="eyebrow">HTTP {{ code }}</div>
+  <h1>Something went wrong</h1>
+  <p class="muted">{{ message }}</p>
+  <a class="btn btn-primary" href="{{ url_for('drive.home') }}">Return to Drive</a>
+</section>
+{% endblock %}

@@ -1,0 +1,273 @@
+{% extends "base.html" %}
+{% block title %}{{ current_path or 'Home' }} · {{ app_name }}{% endblock %}
+{% block content %}
+<section class="hero">
+  <div>
+    <div class="eyebrow">SHARED DRIVE</div>
+    <nav class="breadcrumbs" aria-label="Folder breadcrumbs">
+      {% for crumb in breadcrumbs %}
+        {% if not loop.last %}
+          <a href="{{ url_for('drive.home', p=crumb['path']) if crumb['path'] else url_for('drive.home') }}">{{ crumb['name'] }}</a>
+          <span class="sep">/</span>
+        {% else %}
+          <span class="current">{{ crumb['name'] }}</span>
+        {% endif %}
+      {% endfor %}
+    </nav>
+    <p class="muted">
+      {{ summary['folders'] }} folder{{ '' if summary['folders'] == 1 else 's' }} ·
+      {{ summary['files'] }} file{{ '' if summary['files'] == 1 else 's' }} ·
+      {{ summary['total_label'] }} in this folder
+    </p>
+  </div>
+  <span class="status">● Host connected</span>
+</section>
+
+<section class="card tools">
+  {% if can_write %}
+  <label class="btn btn-primary">
+    ＋ Upload files
+    <input id="filePick" type="file" multiple hidden>
+  </label>
+  <label class="btn">
+    📁 Upload folder
+    <input id="folderPick" type="file" webkitdirectory directory multiple hidden>
+  </label>
+  <form action="{{ url_for('drive.create_folder') }}" method="post" class="folder-form">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <input type="hidden" name="p" value="{{ current_path }}">
+    <input name="name" placeholder="New folder name" required>
+    <button type="submit" class="btn">Create folder</button>
+  </form>
+  {% else %}
+  <span class="badge">Read-only viewer mode</span>
+  {% endif %}
+
+  <div class="tools-right">
+    <input class="search" id="searchInput" type="search" placeholder="Filter folder ( / )">
+    <select id="sortSelect" aria-label="Sort items">
+      <option value="name-asc">Name A–Z</option>
+      <option value="name-desc">Name Z–A</option>
+      <option value="size-desc">Largest first</option>
+      <option value="mtime-desc">Newest first</option>
+    </select>
+    <button type="button" class="btn" id="viewToggle" title="Switch list/grid view">⊞ Grid</button>
+  </div>
+</section>
+
+{% if can_write %}
+<div id="dropZone" class="drop">
+  <strong>Drag &amp; drop files or entire folders here</strong>
+  <div class="muted">Transferred in {{ (chunk_size // 1048576) }} MB chunks with automatic retry and live progress.</div>
+</div>
+<div id="uploadQueue" class="queue"></div>
+{% endif %}
+
+<div id="bulkBar" class="card bulk-bar" hidden>
+  <span><strong id="selectedCount">0</strong> selected</span>
+  <div class="bulk-actions">
+    <button type="button" class="btn" id="bulkZipBtn">Download ZIP</button>
+    {% if can_write %}
+    <button type="button" class="btn" id="bulkMoveBtn">Move</button>
+    <button type="button" class="btn btn-danger" id="bulkDeleteBtn">Delete</button>
+    {% endif %}
+    <button type="button" class="btn-ghost" id="bulkClearBtn">Clear</button>
+  </div>
+</div>
+
+<section class="card files" id="filesContainer">
+  <div class="file-row file-head">
+    <label class="check-cell"><input type="checkbox" id="selectAll" aria-label="Select all"></label>
+    <span>Name</span>
+    <span>Size</span>
+    <span>Modified</span>
+    <span class="align-right">Actions</span>
+  </div>
+
+  {% if current_path %}
+  <a class="file-row back-row" href="{{ url_for('drive.home', p=parent_path) if parent_path else url_for('drive.home') }}">
+    <span></span>
+    <span class="fname"><span class="ic">↰</span> .. (Parent folder)</span>
+    <span></span>
+    <span></span>
+    <span></span>
+  </a>
+  {% endif %}
+
+  <div id="itemsList">
+    {% for item in entries %}
+    <div class="file-row item-row"
+         data-name="{{ item['name']|lower }}"
+         data-rel="{{ item['rel'] }}"
+         data-dir="{{ 1 if item['is_dir'] else 0 }}"
+         data-size="{{ item['size_bytes'] }}"
+         data-mtime="{{ item['mtime'] }}">
+      <label class="check-cell">
+        <input type="checkbox" class="item-check" value="{{ item['rel'] }}" aria-label="Select {{ item['name'] }}">
+      </label>
+
+      {% if item['is_dir'] %}
+      <a class="fname" href="{{ url_for('drive.home', p=item['rel']) }}">
+        <span class="ic cat-{{ item['category'] }}">📁</span>
+        <span class="name-text">{{ item['name'] }}</span>
+      </a>
+      {% else %}
+      <span class="fname">
+        <span class="ic cat-{{ item['category'] }}">
+          {% if item['category'] == 'image' %}🖼{% elif item['category'] == 'pdf' %}📄{% elif item['category'] == 'video' %}🎬{% elif item['category'] == 'audio' %}🎵{% elif item['category'] == 'code' %}⌘{% elif item['category'] == 'archive' %}🗜{% else %}◆{% endif %}
+        </span>
+        <span class="name-text">{{ item['name'] }}</span>
+      </span>
+      {% endif %}
+
+      <span class="muted size-col">{{ item['size_label'] }}</span>
+      <span class="muted mod-col">{{ item['modified_label'] }}</span>
+
+      <div class="actions">
+        {% if item['preview_kind'] %}
+        <button type="button" class="act-btn" onclick="openPreview('{{ item['rel']|e }}', '{{ item['name']|e }}', '{{ item['preview_kind'] }}')">Preview</button>
+        {% endif %}
+        <a class="act-btn" href="{{ url_for('drive.download', p=item['rel']) }}">{{ 'ZIP' if item['is_dir'] else 'Download' }}</a>
+        {% if can_write %}
+        <button type="button" class="act-btn" onclick="openShareModal('{{ item['rel']|e }}', '{{ item['name']|e }}')">Share</button>
+        <button type="button" class="act-btn" onclick="openRenameModal('{{ item['rel']|e }}', '{{ item['name']|e }}')">Rename</button>
+        <button type="button" class="act-btn danger" onclick="deleteSingle('{{ item['rel']|e }}', '{{ item['name']|e }}')">Delete</button>
+        {% endif %}
+      </div>
+    </div>
+    {% else %}
+    <div class="empty">This folder is empty.{% if can_write %} Upload files or create a folder to get started.{% endif %}</div>
+    {% endfor %}
+  </div>
+</section>
+
+{% if shares %}
+<section class="card pad shares-panel">
+  <h2>Your active share links</h2>
+  <div class="scroll">
+    <table>
+      <thead>
+        <tr>
+          <th>Item</th>
+          <th>Downloads</th>
+          <th>Expires</th>
+          <th>PIN</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for sh in shares %}
+        <tr>
+          <td>{{ sh['path'] }}</td>
+          <td>{{ sh['downloads'] }}{% if sh['max_downloads'] %} / {{ sh['max_downloads'] }}{% endif %}</td>
+          <td>{{ sh['expires_at'][:16].replace('T', ' ') ~ ' UTC' if sh['expires_at'] else 'Never' }}</td>
+          <td>{{ 'Yes' if sh['pin_ph'] else 'No' }}</td>
+          <td class="inline-actions">
+            <button type="button" class="act-btn" onclick="copyShareUrl('{{ url_for('drive.share_view', token=sh['token'], _external=True) }}')">Copy link</button>
+            <form action="{{ url_for('drive.share_revoke', token=sh['token']) }}" method="post" class="inline-form">
+              <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+              <button type="submit" class="act-btn danger">Revoke</button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endif %}
+
+<!-- Preview Modal -->
+<div id="previewModal" class="modal" hidden>
+  <div class="viewer card">
+    <header class="viewer-head">
+      <div>
+        <strong id="previewTitle">Preview</strong>
+        <small id="previewMeta" class="muted"></small>
+      </div>
+      <div class="viewer-tools">
+        <button type="button" class="btn" id="copyPreviewBtn" hidden>Copy text</button>
+        <a class="btn" id="previewDownloadLink" href="#">Download</a>
+        <button type="button" class="btn" onclick="closeModal('previewModal')">Close</button>
+      </div>
+    </header>
+    <div id="previewBody" class="viewer-body"></div>
+  </div>
+</div>
+
+<!-- Rename Modal -->
+<div id="renameModal" class="modal" hidden>
+  <form class="modal-card card pad stack" id="renameForm">
+    <h3>Rename item</h3>
+    <input type="hidden" id="renamePath">
+    <label class="field">
+      <span>New name</span>
+      <input id="renameInput" required>
+    </label>
+    <div class="modal-actions">
+      <button type="button" class="btn" onclick="closeModal('renameModal')">Cancel</button>
+      <button type="submit" class="btn btn-primary">Save</button>
+    </div>
+  </form>
+</div>
+
+<!-- Move Modal -->
+<div id="moveModal" class="modal" hidden>
+  <form class="modal-card card pad stack" id="moveForm">
+    <h3>Move selected item(s)</h3>
+    <label class="field">
+      <span>Destination folder path (leave blank for root)</span>
+      <input id="moveDestInput" placeholder="e.g. docs/2026">
+    </label>
+    <div class="modal-actions">
+      <button type="button" class="btn" onclick="closeModal('moveModal')">Cancel</button>
+      <button type="submit" class="btn btn-primary">Move here</button>
+    </div>
+  </form>
+</div>
+
+<!-- Share Modal -->
+<div id="shareModal" class="modal" hidden>
+  <form class="modal-card card pad stack" id="shareForm">
+    <h3>Create share link</h3>
+    <div class="muted" id="shareTargetLabel"></div>
+    <input type="hidden" id="sharePath">
+    <label class="field">
+      <span>Expires after</span>
+      <select id="shareExpires">
+        <option value="1">1 hour</option>
+        <option value="24" selected>24 hours</option>
+        <option value="168">7 days</option>
+        <option value="0">Never</option>
+      </select>
+    </label>
+    <label class="field">
+      <span>Max downloads (optional)</span>
+      <input id="shareMaxDownloads" type="number" min="1" placeholder="Unlimited">
+    </label>
+    <label class="field">
+      <span>PIN protection (optional)</span>
+      <input id="sharePin" type="password" placeholder="Leave blank for open LAN link">
+    </label>
+    <div id="shareResult" class="share-result" hidden>
+      <input id="shareUrlOutput" readonly>
+      <button type="button" class="btn" id="copyGeneratedShareBtn">Copy</button>
+    </div>
+    <div class="modal-actions">
+      <button type="button" class="btn" onclick="closeModal('shareModal')">Close</button>
+      <button type="submit" class="btn btn-primary">Generate link</button>
+    </div>
+  </form>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  window.LANVAULT_CTX = {
+    currentPath: {{ current_path|tojson }},
+    chunkSize: {{ chunk_size|tojson }},
+    canWrite: {{ can_write|tojson }}
+  };
+</script>
+<script src="{{ url_for('static', filename='js/drive.js') }}"></script>
+{% endblock %}

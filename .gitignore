@@ -1,0 +1,19 @@
+# Python environments & caches
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+
+# Runtime data, secrets, and user files
+data/
+.env
+*.db
+*.sqlite3
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

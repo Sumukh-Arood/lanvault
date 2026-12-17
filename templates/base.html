@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="csrf-token" content="{{ csrf_token() }}">
+  <title>{% block title %}{{ app_name }}{% endblock %}</title>
+  <script>
+    (function () {
+      var saved = localStorage.getItem('lanvault_theme');
+      if (saved === 'dark' || (!saved && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+        document.documentElement.setAttribute('data-theme', 'dark');
+      }
+    })();
+  </script>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+  {% if nav_user %}
+  <header class="topbar">
+    <a class="brand" href="{{ url_for('drive.home') }}">
+      <span class="mark" aria-hidden="true">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2Z"/></svg>
+      </span>
+      <span>{{ app_name }}</span>
+    </a>
+    <nav class="topnav">
+      <button type="button" class="btn-ghost icon-btn" id="themeToggle" title="Toggle light/dark theme" aria-label="Toggle theme">◐</button>
+      <a class="nav-link" href="{{ url_for('auth.account') }}">
+        <span class="hide-sm">{{ nav_user['display'] }}</span>
+        <span class="badge role-{{ nav_user['role'] }}">{{ nav_user['role'] }}</span>
+      </a>
+      {% if nav_user['role'] == 'admin' %}
+      <a class="nav-link" href="{{ url_for('admin.dashboard') }}">Admin</a>
+      {% endif %}
+      <form action="{{ url_for('auth.logout') }}" method="post" class="inline-form">
+        <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+        <button type="submit" class="btn-ghost">Sign out</button>
+      </form>
+    </nav>
+  </header>
+  {% endif %}
+
+  <main class="container">
+    {% if default_admin_warning %}
+    <div class="alert alert-warn">
+      <strong>Security reminder:</strong> The administrator account is still using the default password.
+      <a href="{{ url_for('auth.account') }}">Change it now</a>.
+    </div>
+    {% endif %}
+
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% if messages %}
+        <div class="flash-stack">
+          {% for category, msg in messages %}
+          <div class="alert alert-{{ category }}">{{ msg }}</div>
+          {% endfor %}
+        </div>
+      {% endif %}
+    {% endwith %}
+
+    {% block content %}{% endblock %}
+
+    <footer class="footer">
+      <strong>{{ app_name }}</strong> · Private Local Network File Transfer
+    </footer>
+  </main>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script>
+    (function () {
+      var btn = document.getElementById('themeToggle');
+      if (btn) {
+        btn.addEventListener('click', function () {
+          var isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+          var next = isDark ? 'light' : 'dark';
+          document.documentElement.setAttribute('data-theme', next);
+          localStorage.setItem('lanvault_theme', next);
+        });
+      }
+    })();
+  </script>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

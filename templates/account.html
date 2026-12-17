@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block title %}Account · {{ app_name }}{% endblock %}
+{% block content %}
+<section class="hero">
+  <div>
+    <div class="eyebrow">ACCOUNT SETTINGS</div>
+    <h1>{{ user['display'] }}</h1>
+    <p class="muted">@{{ user['username'] }} · Role: <strong>{{ user['role'] }}</strong></p>
+  </div>
+  <a class="btn" href="{{ url_for('drive.home') }}">← Back to Drive</a>
+</section>
+
+<section class="grid-2">
+  <form class="card pad stack" method="post">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <input type="hidden" name="action" value="profile">
+    <h2>Profile</h2>
+    <label class="field">
+      <span>Display name</span>
+      <input name="display" value="{{ user['display'] }}" maxlength="80" required>
+    </label>
+    <button type="submit" class="btn btn-primary">Save profile</button>
+  </form>
+
+  <form class="card pad stack" method="post">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <input type="hidden" name="action" value="password">
+    <h2>Change password</h2>
+    <label class="field">
+      <span>Current password</span>
+      <input type="password" name="current_password" autocomplete="current-password" required>
+    </label>
+    <label class="field">
+      <span>New password (min 8 chars)</span>
+      <input type="password" name="new_password" minlength="8" autocomplete="new-password" required>
+    </label>
+    <label class="field">
+      <span>Confirm new password</span>
+      <input type="password" name="confirm_password" minlength="8" autocomplete="new-password" required>
+    </label>
+    <button type="submit" class="btn btn-primary">Update password</button>
+  </form>
+</section>
+{% endblock %}

@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}Sign in · {{ app_name }}{% endblock %}
+{% block content %}
+<section class="login-shell">
+  <div class="login-copy">
+    <div class="mark mark-lg" aria-hidden="true">
+      <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2Z"/></svg>
+    </div>
+    <h1>Fast, private file sharing on your local network.</h1>
+    <p class="muted">Upload folders, preview media &amp; code, download ZIP bundles, and share temporary links across trusted devices without cloud limits.</p>
+    <div class="signature card">
+      <strong>{{ app_name }}</strong>
+      <div class="muted">Self-hosted · Zero cloud lock-in · Audited transfers</div>
+    </div>
+  </div>
+
+  <form class="card login-card" method="post" action="{{ url_for('auth.login') }}">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    {% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}
+    <h2>Sign in</h2>
+    <p class="muted">Enter your account credentials to continue.</p>
+    {% if error %}
+    <div class="alert alert-error">{{ error }}</div>
+    {% endif %}
+    <label class="field">
+      <span>Username</span>
+      <input name="username" autocomplete="username" required autofocus>
+    </label>
+    <label class="field">
+      <span>Password</span>
+      <input name="password" type="password" autocomplete="current-password" required>
+    </label>
+    <button type="submit" class="btn btn-primary btn-block">Sign in →</button>
+    <small class="muted">Session IP, browser, and transfer activity are logged by the host.</small>
+  </form>
+</section>
+{% endblock %}

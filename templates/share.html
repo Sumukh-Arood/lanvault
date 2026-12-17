@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}Shared Item · {{ app_name }}{% endblock %}
+{% block content %}
+<section class="card pad center-card">
+  <div class="eyebrow">{{ app_name }} · SHARED LINK</div>
+  {% if error %}
+    <h1>Link unavailable</h1>
+    <p class="muted">{{ error }}</p>
+  {% elif needs_pin %}
+    <h1>PIN required</h1>
+    <p class="muted">Enter the PIN provided by the sender to access <strong>{{ target_name }}</strong>.</p>
+    {% if pin_error %}
+    <div class="alert alert-error">{{ pin_error }}</div>
+    {% endif %}
+    <form method="post" class="stack share-pin-form">
+      <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+      <input type="password" name="pin" placeholder="Enter PIN" required autofocus>
+      <button type="submit" class="btn btn-primary">Unlock file</button>
+    </form>
+  {% else %}
+    <h1>{{ target_name }}</h1>
+    <p class="muted">
+      Size: <strong>{{ size_label }}</strong>
+      {% if share['expires_at'] %} · Expires {{ share['expires_at'][:16].replace('T', ' ') }} UTC{% endif %}
+      {% if share['max_downloads'] %} · Downloads: {{ share['downloads'] }} / {{ share['max_downloads'] }}{% endif %}
+    </p>
+    <a class="btn btn-primary" href="{{ url_for('drive.share_download', token=share['token']) }}">
+      Download {{ 'ZIP Archive' if share['is_dir'] else 'File' }}
+    </a>
+  {% endif %}
+</section>
+{% endblock %}
