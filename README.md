@@ -36,8 +36,8 @@ chmod +x start_unix.sh
 
 ### Manual Setup
 ```bash
-git clone https://github.com/Sumukh-Arood/local-lan-drive.git
-cd local-lan-drive
+git clone https://github.com/Sumukh-Arood/lanvault.git
+cd lanvault
 python -m venv .venv
 # Windows: .venv\Scripts\activate
 # Linux/macOS: source .venv/bin/activate

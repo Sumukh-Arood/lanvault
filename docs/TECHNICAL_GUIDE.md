@@ -252,8 +252,8 @@ Anyone can recreate and run this project from scratch by following these steps:
 ### Option A: Automated Launcher
 1. Clone the repository:
    ```bash
-   git clone https://github.com/Sumukh-Arood/local-lan-drive.git
-   cd local-lan-drive
+   git clone https://github.com/Sumukh-Arood/lanvault.git
+   cd lanvault
    ```
 2. (Optional) Copy `.env.example` to `.env` and adjust port, secret, or limits.
 3. Run:
